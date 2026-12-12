@@ -66,6 +66,7 @@ async function syncGoogle(){
     if(e.googleId){
      const current=await gcal("/calendars/primary/events/"+encodeURIComponent(e.googleId),"GET");
      if(current.organizer?.self!==true){e.googleWritable=false;skipped++;continue}
+     if(current.eventType && current.eventType!=="default"){e.googleWritable=false;skipped++;continue}
      await gcal("/calendars/primary/events/"+encodeURIComponent(e.googleId),"PUT",body);
      e.googleWritable=true;updated++;
     }else{
@@ -73,7 +74,7 @@ async function syncGoogle(){
      e.googleId=made.id;e.googleWritable=true;created++;
     }
    }catch(itemError){
-    if(String(itemError.message).includes("(403)")){e.googleWritable=false;skipped++;continue}
+    if(String(itemError.message).includes("(403)")||String(itemError.message).includes("(400)")){e.googleWritable=false;skipped++;continue}
     throw itemError;
    }
   }
