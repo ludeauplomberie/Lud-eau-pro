@@ -28,86 +28,51 @@
 <div class="field full"><label>Notes</label><textarea id="fnotes" rows="2" placeholder="Matériel, accès, informations utiles…"></textarea></div></div><div class="actions"><button type="button" class="btn light" onclick="closeModal()">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></form></div></div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
-const GOOGLE_CLIENT_ID="825124935057-tjjcj8lkjgntc1j88btg4e2a1isig9gu.apps.googleusercontent.com"; let googleToken=null, googleClient=null;
-const $=id=>document.getElementById(id);let events=JSON.parse(localStorage.getItem('ludeau_events')||'[]'),clients=JSON.parse(localStorage.getItem('ludeau_clients')||'[]'),viewDate=new Date(),selectedDate=iso(new Date()),editing=null;
-function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}function save(){localStorage.setItem('ludeau_events',JSON.stringify(events));localStorage.setItem('ludeau_clients',JSON.stringify(clients));render()}
-function fr(d,opt={weekday:'long',day:'numeric',month:'long'}){return new Date(d+'T12:00:00').toLocaleDateString('fr-FR',opt)}
-function render(){let now=iso(new Date()),week=new Date();let start=new Date();start.setDate(start.getDate()-((start.getDay()+6)%7));let end=new Date(start);end.setDate(end.getDate()+7);$('welcome').textContent='Bonjour 👋';$('todayline').textContent=fr(now,{weekday:'long',day:'numeric',month:'long',year:'numeric'});$('countToday').textContent=events.filter(e=>e.date===now&&e.status!=='Terminé').length;$('countWeek').textContent=events.filter(e=>{let d=new Date(e.date+'T12:00:00');return d>=start&&d<end&&e.status!=='Terminé'}).length;$('countOpen').textContent=events.filter(e=>!['Terminé','À facturer'].includes(e.status)).length;drawCalendar();drawEvents();drawClients();drawMeetings()}
+const $=id=>document.getElementById(id);
+const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||JSON.stringify(f))}catch{return f}};
+let events=read('ludeau_events',[]),clients=read('ludeau_clients',[]),viewDate=new Date(),selectedDate=iso(new Date()),editing=null;
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function esc(s){return String(s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+function fr(s,opt){return new Date(s+'T12:00:00').toLocaleDateString('fr-FR',opt||{weekday:'long',day:'numeric',month:'long'})}
+function save(){localStorage.setItem('ludeau_events',JSON.stringify(events));localStorage.setItem('ludeau_clients',JSON.stringify(clients));render()}
+function render(){
+ const today=iso(new Date()),start=new Date(),monday=new Date();monday.setDate(monday.getDate()-((monday.getDay()+6)%7));const sunday=new Date(monday);sunday.setDate(sunday.getDate()+7);
+ $('welcome').textContent='Bonjour 👋';$('todayline').textContent=fr(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ $('countToday').textContent=events.filter(e=>e.date===today&&e.status!=='Terminé').length;
+ $('countWeek').textContent=events.filter(e=>{const d=new Date(e.date+'T12:00:00');return d>=monday&&d<sunday&&e.status!=='Terminé'}).length;
+ $('countOpen').textContent=events.filter(e=>!['Terminé','À facturer'].includes(e.status)).length;
+ drawCalendar();drawEvents();drawMeetings();drawClients();
+}
 function drawCalendar(){
- const y=viewDate.getFullYear(),m=viewDate.getMonth();
- $('monthLabel').textContent=viewDate.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
- const first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate(),prev=new Date(y,m,0).getDate();
- let out='';
- ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].forEach(x=>out+=`<div class="dow">${x}</div>`);
- for(let i=0;i<42;i++){
-  const day=i-offset+1;let d,other=false;
-  if(day<1){d=new Date(y,m-1,prev+day);other=true}
-  else if(day>days){d=new Date(y,m+1,day-days);other=true}
-  else d=new Date(y,m,day);
-  const key=iso(d),list=events.filter(e=>e.date===key).sort((a,b)=>a.time.localeCompare(b.time));
-  out+=`<button type="button" class="day ${other?'out ':''}${key===iso(new Date())?'today ':''}${key===selectedDate?'selected':''}" onclick="selectDay('${key}');openModal('${key}')"><span class="num">${d.getDate()}</span>${list.slice(0,2).map(e=>`<span class="dot">${e.time} ${esc(e.name)}</span>`).join('')}${list.length>2?`<span class="dot">+${list.length-2} autres</span>`:''}</button>`;
+ const y=viewDate.getFullYear(),m=viewDate.getMonth();$('monthLabel').textContent=viewDate.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+ const offset=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate(),prev=new Date(y,m,0).getDate();let html='';
+ ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].forEach(x=>html+='<div class="dow">'+x+'</div>');
+ for(let i=0;i<42;i++){let n=i-offset+1,d,other=false;if(n<1){d=new Date(y,m-1,prev+n);other=true}else if(n>days){d=new Date(y,m+1,n-days);other=true}else d=new Date(y,m,n);
+ const key=iso(d),items=events.filter(e=>e.date===key).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+ html+='<button type="button" class="day '+(other?'out ':'')+(key===iso(new Date())?'today ':'')+(key===selectedDate?'selected':'')+'" onclick="selectDay(\''+key+'\');openModal(\''+key+'\')"><span class="num">'+d.getDate()+'</span>'+items.slice(0,2).map(e=>'<span class="dot">'+esc(e.time)+' '+esc(e.name)+'</span>').join('')+(items.length>2?'<span class="dot">+'+(items.length-2)+' autres</span>':'')+'</button>';
  }
- $('calendar').innerHTML=out;
+ $('calendar').innerHTML=html;
 }
-function drawEvents(){ $('selectedLabel').textContent=fr(selectedDate);let list=events.filter(e=>e.date===selectedDate).sort((a,b)=>a.time.localeCompare(b.time));$('events').innerHTML=list.length?list.map(e=>'<div class="event"><div class="time">'+e.time+'</div><div class="eventmain"><b>'+esc(e.name)+'</b><small>'+esc(e.type)+' · '+esc(e.address||'Adresse non renseignée')+'</small><small>'+esc(e.phone||'')+(e.notes?' · '+esc(e.notes):'')+'</small><span class="tag">'+esc(e.status)+'</span></div><button class="btn light" onclick="editEvent(\''+e.id+'\')">Modifier</button></div>').join(''):'<div class="empty">Aucun rendez-vous prévu.<br>Appuie sur « Ajouter » pour planifier une intervention.</div>'}
-function drawMeetings(){
- const list=events.filter(e=>e.type==='Réunion').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
- $('meetings').innerHTML=list.length?list.map(e=>`<div class="event"><div class="time">${fr(e.date,{day:'2-digit',month:'short'})}<br>${e.time}</div><div class="eventmain"><b>${esc(e.name)}</b><small>${esc(e.address||'Lieu non renseigné')}</small><small>${esc(e.notes||'')}</small><span class="tag">${esc(e.status)}</span></div><button class="btn light" onclick="editEvent('${e.id}')">Modifier</button><button class="btn light" onclick="deleteEvent('${e.id}')">Supprimer</button></div>`).join(''):'<div class="empty">Aucune réunion programmée.</div>';
-}
-
+function eventCard(e,meeting){return '<div class="event"><div class="time">'+(meeting?fr(e.date,{day:'2-digit',month:'short'})+'<br>':'')+esc(e.time)+'</div><div class="eventmain"><b>'+esc(e.name)+'</b><small>'+esc(e.type)+' · '+esc(e.address||'Adresse non renseignée')+'</small><small>'+esc(e.phone||'')+(e.notes?' · '+esc(e.notes):'')+'</small><span class="tag">'+esc(e.status)+'</span></div><button class="btn light" onclick="editEvent(\''+e.id+'\')">Modifier</button><button class="btn light" onclick="deleteEvent(\''+e.id+'\')">Supprimer</button></div>'}
+function drawEvents(){$('selectedLabel').textContent=fr(selectedDate);const list=events.filter(e=>e.date===selectedDate).sort((a,b)=>(a.time||'').localeCompare(b.time||''));$('events').innerHTML=list.length?list.map(e=>eventCard(e,false)).join(''):'<div class="empty">Aucun rendez-vous prévu.<br>Appuie sur « Ajouter » pour planifier une intervention.</div>'}
+function drawMeetings(){const list=events.filter(e=>e.type==='Réunion').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));$('meetings').innerHTML=list.length?list.map(e=>eventCard(e,true)).join(''):'<div class="empty">Aucune réunion programmée.</div>'}
 function drawClients(){$('clients').innerHTML=clients.length?clients.map(c=>'<div class="listrow"><b>'+esc(c.name)+'</b><div class="notice">'+esc(c.phone||'')+' '+esc(c.address||'')+'</div></div>').join(''):'<div class="empty">Tes clients enregistrés apparaîtront ici.</div>';$('clientOptions').innerHTML=clients.map(c=>'<option value="'+esc(c.name)+'">').join('')}
-function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function moveMonth(n){viewDate.setMonth(viewDate.getMonth()+n);drawCalendar()}function goToday(){viewDate=new Date();selectedDate=iso(new Date());render()}function selectDay(d){selectedDate=d;drawCalendar();drawEvents()}
-function openModal(d=selectedDate){editing=null;$('eventForm').reset();$('fdate').value=d;$('ftime').value='08:00';$('formTitle').textContent='Nouveau rendez-vous';$('modal').classList.add('show')}
+function moveMonth(n){viewDate.setMonth(viewDate.getMonth()+n);drawCalendar()}
+function goToday(){viewDate=new Date();selectedDate=iso(new Date());render()}
+function selectDay(d){selectedDate=d;drawCalendar();drawEvents()}
+function openModal(d){editing=null;$('eventForm').reset();$('fdate').value=d||selectedDate;$('ftime').value='08:00';$('formTitle').textContent='Nouveau rendez-vous';$('modal').classList.add('show')}
 function closeModal(){$('modal').classList.remove('show')}
-function deleteEvent(id){let e=events.find(x=>x.id===id);if(!e)return;if(!confirm('Supprimer le rendez-vous de '+e.name+' ? Cette action est définitive.'))return;events=events.filter(x=>x.id!==id);save()}
-function editEvent(id){let e=events.find(x=>x.id===id);if(!e)return;editing=id;for(let [k,v] of Object.entries({fdate:e.date,ftime:e.time,fname:e.name,fphone:e.phone,faddress:e.address,ftype:e.type,fduration:e.duration,fstatus:e.status,fnotes:e.notes}))$(k).value=v||'';$('formTitle').textContent='Modifier le rendez-vous';$('modal').classList.add('show')}
-$('eventForm').addEventListener('submit',ev=>{ev.preventDefault();let e={id:editing||String(Date.now()),date:$('fdate').value,time:$('ftime').value,name:$('fname').value.trim(),phone:$('fphone').value,address:$('faddress').value,type:$('ftype').value,duration:$('fduration').value,status:$('fstatus').value,notes:$('fnotes').value};if(editing)events=events.map(x=>x.id===editing?e:x);else events.push(e);selectedDate=e.date;viewDate=new Date(e.date+'T12:00:00');if(!clients.some(c=>c.name.toLowerCase()===e.name.toLowerCase()))clients.push({name:e.name,phone:e.phone,address:e.address});closeModal();save()});
-function tab(name,btn){['agenda','meetings','clients','settings'].forEach(x=>$(x+'View').classList.toggle('hidden',x!==name));document.querySelectorAll('.bottom button').forEach(x=>x.classList.remove('active'));btn.classList.add('active')}
-function addClient(){let name=prompt('Nom du client :');if(!name)return;let phone=prompt('Téléphone (facultatif) :')||'';clients.push({name,phone,address:''});save()}
-
-function connectGoogle(){
- if(!window.google?.accounts?.oauth2){alert("Le service Google n'est pas encore chargé. Attends quelques secondes puis réessaie.");return}
- googleClient=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:"https://www.googleapis.com/auth/calendar.events",callback:async r=>{if(r.error){alert("Connexion Google impossible : "+r.error);return}googleToken=r.access_token;sessionStorage.setItem("ludeau_google_token",googleToken);$("googleStatus").textContent="Connecté à Google Agenda. Tu peux synchroniser.";await syncGoogle()}});
- googleClient.requestAccessToken({prompt:"consent"});
-}
-async function gcal(path,method="GET",body=null){
- const r=await fetch("https://www.googleapis.com/calendar/v3"+path,{method,headers:{"Authorization":"Bearer "+googleToken,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
- if(!r.ok){let t=await r.text();throw new Error("Google Agenda ("+r.status+") : "+t.slice(0,250))}
- return r.status===204?null:r.json();
-}
-function toGcal(e){const start=new Date(e.date+"T"+e.time+":00");const end=new Date(start.getTime()+Number(e.duration||60)*60000);return {summary:e.name+" — "+e.type,location:e.address||"",description:"Téléphone : "+(e.phone||"")+"\nStatut : "+(e.status||"")+"\nNotes : "+(e.notes||""),start:{dateTime:start.toISOString()},end:{dateTime:end.toISOString()},extendedProperties:{private:{ludeauId:String(e.id),ludeauStatus:e.status||""}}}}
-async function syncGoogle(){
- if(!googleToken){connectGoogle();return}
- $("googleStatus").textContent="Synchronisation en cours…";
- try{
-  let skipped=0,created=0,updated=0;
-  for(const e of events){
-   const body=toGcal(e);
-   try{
-    if(e.googleId){
-     const current=await gcal("/calendars/primary/events/"+encodeURIComponent(e.googleId),"GET");
-     if(current.organizer?.self!==true){e.googleWritable=false;skipped++;continue}
-     if(current.eventType && current.eventType!=="default"){e.googleWritable=false;skipped++;continue}
-     await gcal("/calendars/primary/events/"+encodeURIComponent(e.googleId),"PUT",body);
-     e.googleWritable=true;updated++;
-    }else{
-     const made=await gcal("/calendars/primary/events","POST",body);
-     e.googleId=made.id;e.googleWritable=true;created++;
-    }
-   }catch(itemError){
-    if(String(itemError.message).includes("(403)")||String(itemError.message).includes("(400)")){e.googleWritable=false;skipped++;continue}
-    throw itemError;
-   }
-  }
-  let pageToken=null, imported=0;
-  do{const q=new URLSearchParams({timeMin:"2000-01-01T00:00:00Z",timeMax:"2100-01-01T00:00:00Z",maxResults:"2500",singleEvents:"true",showDeleted:"false"});if(pageToken)q.set("pageToken",pageToken);const data=await gcal("/calendars/primary/events?"+q.toString());for(const g of (data.items||[])){if(!g.start?.dateTime)continue;const localId=g.extendedProperties?.private?.ludeauId;let found=events.find(e=>e.id===localId||e.googleId===g.id);if(found){found.googleId=g.id;found.googleWritable=g.organizer?.self===true;continue}const dt=new Date(g.start.dateTime);events.push({id:"gcal_"+g.id,googleId:g.id,date:iso(dt),time:dt.toTimeString().slice(0,5),name:g.summary||"Rendez-vous Google",phone:"",type:"Autre",address:g.location||"",duration:g.end?.dateTime?Math.max(30,Math.round((new Date(g.end.dateTime)-dt)/60000)):60,status:"Confirmé",notes:g.description||"",googleWritable:g.organizer?.self===true});imported++}pageToken=data.nextPageToken||null}while(pageToken);
-  localStorage.setItem("ludeau_events",JSON.stringify(events));render();$("googleStatus").textContent="Synchronisation terminée : "+created+" créé(s), "+updated+" mis à jour, "+imported+" importé(s), "+skipped+" événement(s) partagés ignoré(s).";
- }catch(err){$("googleStatus").textContent="Erreur de synchronisation.";alert(err.message+"\nVérifie que Google Calendar API est activée et que ton compte est bien utilisateur test.")}
-}
-
-function backup(){let a=document.createElement('a'),b=new Blob([JSON.stringify({events,clients},null,2)],{type:'application/json'});a.href=URL.createObjectURL(b);a.download='sauvegarde-ludeau.json';a.click();URL.revokeObjectURL(a.href)}
-function restore(ev){let f=ev.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);events=x.events||[];clients=x.clients||[];save();alert('Sauvegarde importée.')}catch{alert('Fichier invalide.')}};r.readAsText(f)}
-function exportICS(){let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Lud Eau Pro//Agenda//FR'];events.forEach(e=>{let stamp=e.date.replaceAll('-','')+'T'+e.time.replace(':','')+'00';let end=new Date(e.date+'T'+e.time+':00');end.setMinutes(end.getMinutes()+Number(e.duration||60));let pad=n=>String(n).padStart(2,'0');let en=end.getFullYear()+pad(end.getMonth()+1)+pad(end.getDate())+'T'+pad(end.getHours())+pad(end.getMinutes())+'00';lines.push('BEGIN:VEVENT','UID:'+e.id+'@ludeau-pro','DTSTART:'+stamp,'DTEND:'+en,'SUMMARY:'+e.name+' - '+e.type,'LOCATION:'+(e.address||''),'DESCRIPTION:'+(e.notes||''),'END:VEVENT')});lines.push('END:VCALENDAR');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='agenda-ludeau.ics';a.click();URL.revokeObjectURL(a.href)}
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));render();
+function editEvent(id){const e=events.find(x=>x.id===id);if(!e)return;editing=id;[['fdate','date'],['ftime','time'],['fname','name'],['fphone','phone'],['faddress','address'],['ftype','type'],['fduration','duration'],['fstatus','status'],['fnotes','notes']].forEach(([a,b])=>$(a).value=e[b]||'');$('formTitle').textContent='Modifier le rendez-vous';$('modal').classList.add('show')}
+function deleteEvent(id){const e=events.find(x=>x.id===id);if(!e||!confirm('Supprimer le rendez-vous de '+e.name+' ?'))return;events=events.filter(x=>x.id!==id);save()}
+function openMeeting(){openModal(iso(new Date()));$('formTitle').textContent='Nouvelle réunion';$('ftype').value='Réunion';$('fduration').value='60'}
+$('eventForm').addEventListener('submit',ev=>{ev.preventDefault();const e={id:editing||String(Date.now()),date:$('fdate').value,time:$('ftime').value,name:$('fname').value.trim(),phone:$('fphone').value,address:$('faddress').value,type:$('ftype').value,duration:$('fduration').value,status:$('fstatus').value,notes:$('fnotes').value};if(editing)events=events.map(x=>x.id===editing?e:x);else events.push(e);selectedDate=e.date;viewDate=new Date(e.date+'T12:00:00');if(!clients.some(x=>x.name.toLowerCase()===e.name.toLowerCase()))clients.push({name:e.name,phone:e.phone,address:e.address});closeModal();save()});
+function tab(name,btn){['agenda','meetings','clients','settings'].forEach(x=>$(x+'View').classList.toggle('hidden',x!==name));document.querySelectorAll('.bottom button').forEach(x=>x.classList.remove('active'));btn.classList.add('active');if(name==='meetings')drawMeetings()}
+function addClient(){const name=prompt('Nom du client :');if(!name)return;clients.push({name,phone:prompt('Téléphone (facultatif) :')||'',address:''});save()}
+function backup(){const a=document.createElement('a'),blob=new Blob([JSON.stringify({events,clients},null,2)],{type:'application/json'});a.href=URL.createObjectURL(blob);a.download='sauvegarde-ludeau.json';a.click();URL.revokeObjectURL(a.href)}
+function restore(ev){const f=ev.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{try{const x=JSON.parse(reader.result);events=x.events||[];clients=x.clients||[];save();alert('Sauvegarde importée.')}catch{alert('Fichier invalide.')}};reader.readAsText(f)}
+function exportICS(){let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Lud Eau Pro//Agenda//FR'];events.forEach(e=>{const start=new Date(e.date+'T'+e.time+':00'),end=new Date(start.getTime()+Number(e.duration||60)*60000),fmt=d=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'T'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+'00';lines.push('BEGIN:VEVENT','UID:'+e.id+'@ludeau-pro','DTSTART:'+fmt(start),'DTEND:'+fmt(end),'SUMMARY:'+e.name+' - '+e.type,'LOCATION:'+(e.address||''),'DESCRIPTION:'+(e.notes||''),'END:VEVENT')});lines.push('END:VCALENDAR');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}));a.download='agenda-ludeau.ics';a.click();URL.revokeObjectURL(a.href)}
+function connectGoogle(){alert('La connexion Google sera réactivée après validation du calendrier.')}
+function syncGoogle(){alert('La synchronisation Google sera réactivée après validation du calendrier.')}
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+render();
 </script></body></html>
