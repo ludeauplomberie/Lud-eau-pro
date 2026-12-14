@@ -1,4 +1,4 @@
-const CACHE='ludeau-pro-v3';
+const CACHE='ludeau-pro-v4';
 self.addEventListener('install',event=>event.waitUntil((async()=>{await caches.delete('ludeau-pro-v2');await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>key.startsWith('ludeau-pro-')&&key!==CACHE).map(key=>caches.delete(key)));await self.clients.claim()})()));
 self.addEventListener('fetch',event=>{
